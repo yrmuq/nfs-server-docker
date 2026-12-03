@@ -1,102 +1,113 @@
-# Copyright (C) 2026 yrmuq
-# SPDX-License-Identifier: GPL-3.0-or-later
-# A merge commit from dev into main raises Y, sets Z to 0, and publishes
-# that normal release. A squash or a direct commit does not.
-
 name: Release
 
 on:
   push:
     branches: [main]
 
+defaults:
+  run:
+    shell: bash
+
 permissions:
-  contents: write
-  packages: write
+  contents: read
+
+concurrency:
+  group: stable-release
+  cancel-in-progress: false
 
 jobs:
-  cut:
-    if: github.event.head_commit.id != ''
-    concurrency:
-      group: release-publish
-      cancel-in-progress: false
-    runs-on: ubuntu-latest
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      revision: ${{ steps.version.outputs.revision }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           fetch-depth: 0
-          fetch-tags: true
+          persist-credentials: false
+      - name: Plan the stable version
+        id: version
+        run: sh packaging/release/cut.sh
 
-      - name: Test
-        run: |
-          sh tests/test_exports.sh
-          sh tests/test_notes.sh
+  check:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    uses: ./.github/workflows/trivy.yml
+    with:
+      sha: ${{ github.sha }}
+      revision: ${{ needs.plan.outputs.revision }}
+      version: ${{ needs.plan.outputs.version }}
+      runtime_test: true
+      keep_images: true
+      require_clean: true
 
-      - name: Prepare version tag
-        id: tag
-        env:
-          GIT_AUTHOR_NAME: github-actions[bot]
-          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
-          GIT_COMMITTER_NAME: github-actions[bot]
-          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
-        run: |
-          set -eu
-          ver="$(bash packaging/release/cut.sh | tail -n 1)"
-          case "$ver" in
-            [0-9]*.[0-9]*.0) echo "version=${ver}" >> "$GITHUB_OUTPUT" ;;
-            *) echo "version=" >> "$GITHUB_OUTPUT" ;;
-          esac
+  image:
+    needs: [plan, check]
+    uses: ./.github/workflows/publish.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      revision: ${{ needs.plan.outputs.revision }}
+      channel: stable
 
-      - uses: docker/setup-qemu-action@v4
-        if: steps.tag.outputs.version != ''
-
-      - uses: docker/setup-buildx-action@v4
-        if: steps.tag.outputs.version != ''
-
-      - uses: docker/login-action@v4
-        if: steps.tag.outputs.version != ''
+  release:
+    needs: [plan, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: write
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+      - uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4.0.0
+      - uses: docker/login-action@b45d80f862d83dbcd57f89517bcf500b2ab88fb2 # v4.0.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push
-        if: steps.tag.outputs.version != ''
-        env:
-          IMAGE_VERSION: ${{ steps.tag.outputs.version }}
-        run: |
-          set -eu
-          export GITHUB_SHA="$(git rev-parse HEAD)"
-          ver="${{ steps.tag.outputs.version }}"
-          bash packaging/image/build.sh \
-            "ghcr.io/yrmuq/nfs-server-docker:${ver}" \
-            "ghcr.io/yrmuq/nfs-server-docker:${GITHUB_SHA}" \
-            "ghcr.io/yrmuq/nfs-server-docker:latest"
-
-      - name: Publish without credentials
-        if: steps.tag.outputs.version != ''
+          password: ${{ github.token }}
+      - name: Publish the stable release and promote the image
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          REVISION: ${{ needs.plan.outputs.revision }}
+          DIGEST: ${{ needs.image.outputs.digest }}
         run: |
-          sha="$(git rev-parse HEAD)"
-          bash packaging/image/expose.sh "ghcr.io/yrmuq/nfs-server-docker:${sha}"
-
-      - name: Publish the release
-        if: steps.tag.outputs.version != ''
+          sh packaging/release/cut.sh
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          actual="$(git rev-parse origin/main)"
+          if [ "$actual" != "$REVISION" ]; then
+            test "$actual" = "$GITHUB_SHA"
+            git tag "v$VERSION"
+            git push --atomic origin HEAD:refs/heads/main "refs/tags/v$VERSION"
+          fi
+          test "$(git rev-list -n 1 "v$VERSION")" = "$REVISION"
+          image="ghcr.io/$GITHUB_REPOSITORY"
+          docker buildx imagetools create --tag "$image:$REVISION" "$image@$DIGEST"
+          if ! gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+              --title "nfs-server-docker $VERSION" --notes-file notes.md
+          fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "v$VERSION"
+          docker buildx imagetools create --tag "$image:latest" "$image@$DIGEST"
+          test "$(docker buildx imagetools inspect "$image:latest" --format '{{.Manifest.Digest}}')" = "$DIGEST"
+      - name: Sync the version bump to dev and refresh the draft
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          ver="${{ steps.tag.outputs.version }}"
-          git push origin HEAD
-          git push origin "refs/tags/v${ver}"
-          gh release create "v${ver}" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "nfs-server-docker ${ver}" \
-            --notes-file notes.md
-
-      - name: Sync published release into dev
-        if: steps.tag.outputs.version != ''
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          bash packaging/release/sync-dev.sh
+          sh packaging/release/sync-dev.sh
+          gh workflow run dev.yml --repo "$GITHUB_REPOSITORY" --ref dev
+
+  sync:
+    needs: release
+    uses: ./.github/workflows/sync-deps.yml
+    permissions:
+      contents: write

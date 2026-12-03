@@ -14,7 +14,7 @@
 
 ---
 
-An NFSv4.2 server in one container. It loads the host `nfs` and `nfsd` modules, then serves the export list from `NFS_EXPORTS`, so a separate init container and a Compose config are unnecessary. The image is Alpine with `nfs-utils` and keeps the server on TCP port `2049`.
+An NFSv4.2 server in one container. It loads the host `nfs` and `nfsd` modules, then serves the export list from `NFS_EXPORTS`, so the service runs without a separate init container. The image is Alpine with `nfs-utils` and keeps the server on TCP port `2049`.
 
 ---
 
@@ -27,6 +27,23 @@ An NFSv4.2 server in one container. It loads the host `nfs` and `nfsd` modules, 
 
 ---
 
+<details>
+<summary><h2>Configuration</h2></summary>
+
+| Input | Action |
+| --- | --- |
+| `TZ` | Selects the container's time zone, such as `UTC`. |
+| `SHARE` | Binds the absolute host path for the root export. |
+| `ARCHIVE` | Binds the absolute host path for the archive export. |
+| `ALLOWED_IP` | Restricts the example exports to the client at this IP address. |
+| `NFS_EXPORTS` | Defines the exports. Leave it empty to use a mounted `/etc/exports`. |
+
+The example maps client writes to UID and GID `1000`. The root export uses `crossmnt` to make the archive reachable from `/`. The `insecure` export option allows clients to use unprivileged source ports.
+
+</details>
+
+---
+
 ## Installation & Usage
 
 ### Architecture & Format Support
@@ -36,61 +53,26 @@ An NFSv4.2 server in one container. It loads the host `nfs` and `nfsd` modules, 
 | `x86_64` | ✅ |
 | `arm64` | ✅ |
 
-Stable releases are `X.Y.0`. A merge of `dev` into `main` raises `Y` and sets `Z` to `0`. Versions with `Z > 0` are automatic dependency-update prereleases, not stable releases. No stable release has been published yet. Published versions are listed on the [releases page](https://github.com/yrmuq/nfs-server-docker/releases).
+### Release Scheme
 
-`latest` is moved only for a stable release. `ghcr.io/yrmuq/nfs-server-docker:dev` tracks `dev` and is not a stable image. Until the first stable release, use that tag or build the checkout:
+Stable releases are `X.Y.0`. Versions with `Z > 0` are automatic dependency prereleases. The `latest` image tag follows stable releases. See the [latest stable release](https://github.com/yrmuq/nfs-server-docker/releases/latest) and [all releases](https://github.com/yrmuq/nfs-server-docker/releases).
+
+### Docker / Self-Hosting
+
+Download [`docker-compose.yml`](docker-compose.yml) and [`.env.example`](.env.example) into the same directory. Copy `.env.example` to `.env` and replace the placeholders using the configuration table above.
 
 ```bash
-docker build -t ghcr.io/yrmuq/nfs-server-docker:local .
+cp .env.example .env
 ```
 
-### Docker Compose
-
-`privileged` is required. The container loads `nfsd` and mounts it on `/proc/fs/nfsd`. `network_mode: host` places that server on the host address, so there is no `homelab` network and no published port. One kernel NFS server can run on the host.
-
-```yaml
-services:
-
-  nfs_server:
-    container_name: nfs_server
-    hostname: nfs_server
-    image: ghcr.io/yrmuq/nfs-server-docker:latest
-    volumes:
-      - /lib/modules:/lib/modules:ro
-      - ${SHARE}:/storage
-      - ${ARCHIVE}:/storage/archive
-    environment:
-      TZ: ${TZ}
-      NFS_EXPORTS: |
-        /storage ${ALLOWED_IP}(rw,async,insecure,all_squash,no_subtree_check,crossmnt,anonuid=1000,anongid=1000,fsid=0)
-        /storage/archive ${ALLOWED_IP}(rw,async,insecure,all_squash,no_subtree_check,anonuid=1000,anongid=1000,fsid=1)
-    privileged: true
-    restart: unless-stopped
-    logging:
-      driver: json-file
-      options:
-        max-size: "55m"
-        max-file: "1"
-    network_mode: host
-```
-
-`.env`:
-
-```dotenv
-TZ=UTC
-SHARE=/mnt/share
-ARCHIVE=/mnt/archive
-ALLOWED_IP=192.168.1.10
-```
-
-`TZ` sets the container clock. `SHARE` is the host directory exported as `/storage`. `ARCHIVE` is a second host directory, mounted at `/storage/archive`. Each mount has its own export line and its own `fsid`. `crossmnt` on the first line lets a client walk from `/` into `archive`. `ALLOWED_IP` is the client allowed to mount them. `all_squash` writes every file as uid `1000` and gid `1000`. `insecure` allows a client whose source port is not privileged.
+The example requires `privileged: true` to load the host modules and mount `/proc/fs/nfsd`. With `network_mode: host`, the server listens on the host's address. Only one kernel NFS server can run on that host.
 
 ```bash
 docker compose pull
 docker compose up -d
 ```
 
-The same commands update a container that is already running. Replacing the container does not change the host directory mounted into it.
+For an update, replace the image digest in your Compose file with the digest of the new stable image, then run the same commands. Keep your `.env` and host directories in place.
 
 | Container Path | Purpose |
 | --- | --- |

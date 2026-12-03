@@ -16,16 +16,20 @@ out=$(printf '%s\n' \
     "Remove UDP." \
     "Keep the host port." \
     | $notes commits)
-expected='Added
+expected='### Added
+
 - An NFSv4.2 server image.
 
-Changed
+### Changed
+
 - The host port.
 
-Fixed
+### Fixed
+
 - The export parser.
 
-Removed
+### Removed
+
 - UDP.'
 if [ "$out" != "$expected" ]; then
     printf 'commit subjects:\n%s\n' "$out" >&2
@@ -33,7 +37,8 @@ if [ "$out" != "$expected" ]; then
 fi
 
 out=$(printf '%s\n' "Add an export" | $notes commits)
-expected='Added
+expected='### Added
+
 - An export.'
 if [ "$out" != "$expected" ]; then
     printf 'missing period:\n%s\n' "$out" >&2

@@ -1,0 +1,22 @@
+services:
+  nfs_server:
+    container_name: nfs_server
+    hostname: nfs_server
+    image: ghcr.io/yrmuq/nfs-server-docker:latest@sha256:2342b469fed3f4156d4d0ee01a7acdc31e48006bb4fece5f128d87dfb55ff79d
+    volumes:
+      - /lib/modules:/lib/modules:ro
+      - ${SHARE:?Set SHARE}:/storage
+      - ${ARCHIVE:?Set ARCHIVE}:/storage/archive
+    environment:
+      TZ: ${TZ:-UTC}
+      NFS_EXPORTS: |
+        /storage ${ALLOWED_IP:?Set ALLOWED_IP}(rw,async,insecure,all_squash,no_subtree_check,crossmnt,anonuid=1000,anongid=1000,fsid=0)
+        /storage/archive ${ALLOWED_IP:?Set ALLOWED_IP}(rw,async,insecure,all_squash,no_subtree_check,anonuid=1000,anongid=1000,fsid=1)
+    privileged: true
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "55m"
+        max-file: "1"
+    network_mode: host
