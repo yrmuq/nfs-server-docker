@@ -59,6 +59,7 @@ env:
   ARTIFACT_PREFIX: ${{ inputs.artifact_prefix || 'trivy' }}
   REQUIRE_CLEAN: ${{ inputs.require_clean && 'true' || 'false' }}
   TRIVY_IGNOREFILE: /dev/null
+  TRIVY_DB_REPOSITORY: public.ecr.aws/aquasecurity/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2
 
 jobs:
   repository:
