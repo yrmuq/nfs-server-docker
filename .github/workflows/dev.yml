@@ -1,85 +1,77 @@
-# Copyright (C) 2026 yrmuq
-# SPDX-License-Identifier: GPL-3.0-or-later
-# Every push to dev builds the image and updates the dev draft.
-# The dev tag is not a stable release and does not move latest.
-
 name: Development build
 
 on:
   workflow_dispatch:
+    inputs:
+      scan_only:
+        description: Check the exact dev SHA without updating the image or draft
+        type: boolean
+        default: false
   push:
     branches: [dev]
 
+defaults:
+  run:
+    shell: bash
+
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 jobs:
-  image:
+  check:
     if: github.ref == 'refs/heads/dev'
+    uses: ./.github/workflows/trivy.yml
+    with:
+      sha: ${{ github.sha }}
+      version: dev
+      runtime_test: true
+      keep_images: ${{ !inputs.scan_only }}
+      require_clean: ${{ inputs.scan_only || false }}
+
+  image:
+    if: ${{ !inputs.scan_only }}
+    needs: check
+    uses: ./.github/workflows/publish.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      version: dev
+      revision: ${{ github.sha }}
+      channel: dev
+
+  draft:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      packages: write
     concurrency:
-      group: dev-image
-      cancel-in-progress: true
-    runs-on: ubuntu-latest
+      group: dev-draft
+      cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Test
-        run: |
-          sh tests/test_exports.sh
-          sh tests/test_notes.sh
-
-      - name: Confirm this commit is still dev
-        run: |
-          git fetch origin dev
-          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/dev)"
-
-      - uses: docker/setup-qemu-action@v4
-
-      - uses: docker/setup-buildx-action@v4
-
-      - uses: docker/login-action@v4
+      - uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4.0.0
+      - uses: docker/login-action@b45d80f862d83dbcd57f89517bcf500b2ab88fb2 # v4.0.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push
-        env:
-          IMAGE_VERSION: dev
-        run: |
-          bash packaging/image/build.sh \
-            "ghcr.io/yrmuq/nfs-server-docker:dev" \
-            "ghcr.io/yrmuq/nfs-server-docker:${GITHUB_SHA}"
-
-      - name: Confirm the published commit
-        run: |
-          git fetch origin dev
-          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/dev)"
-
-      - name: Publish without credentials
+          password: ${{ github.token }}
+      - name: Update the development image and draft
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash packaging/image/expose.sh "ghcr.io/yrmuq/nfs-server-docker:${GITHUB_SHA}"
-
-      - name: Update the development draft
-        env:
-          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.image.outputs.digest }}
         run: |
-          set -eu
-          git fetch origin dev
-          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/dev)"
-          printf '%s\n' "Development build from dev. Not a release." \
-            "Commit: $GITHUB_SHA" \
-            "ghcr.io/yrmuq/nfs-server-docker:dev" \
-            "ghcr.io/yrmuq/nfs-server-docker:$GITHUB_SHA" > notes.md
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          gh release delete dev --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
-          git tag -a dev -m "$(cat notes.md)"
-          git push origin refs/tags/dev
-          gh release create dev \
-            --repo "$GITHUB_REPOSITORY" \
-            --draft \
-            --title "nfs-server-docker dev" \
-            --notes-file notes.md
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev" --jq .object.sha)" = "$GITHUB_SHA"
+          image="ghcr.io/$GITHUB_REPOSITORY"
+          docker buildx imagetools create --tag "$image:dev" "$image@$DIGEST"
+          body="$(printf 'Development build from dev.\n\nCommit: %s\n\n- `%s:dev`\n- `%s:%s`\n- Digest: `%s`\n' \
+            "$GITHUB_SHA" "$image" "$image" "$GITHUB_SHA" "$DIGEST")"
+          draft="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft and (.tag_name == "dev" or .tag_name == "dev-draft")) | .id' | head -n 1)"
+          if [ -n "$draft" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/releases/$draft" -X PATCH \
+              -f tag_name=dev-draft -f target_commitish="$GITHUB_SHA" -f body="$body" --silent
+          else
+            gh api "repos/$GITHUB_REPOSITORY/releases" -X POST -F draft=true \
+              -f tag_name=dev-draft -f target_commitish="$GITHUB_SHA" -f name='nfs-server-docker dev' -f body="$body" --silent
+          fi

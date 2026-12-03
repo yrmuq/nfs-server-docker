@@ -59,7 +59,8 @@ commits)
                 if (blank) print ""
                 blank = 1
                 any = 1
-                print name
+                print "### " name
+                print ""
                 for (j = 1; j <= n[name]; j++) print "- " items[name, j]
             }
             if (!any) exit 1

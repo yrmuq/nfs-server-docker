@@ -1,0 +1,189 @@
+name: Trivy
+
+on:
+  pull_request:
+    branches: [main, dev, deps]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Exact commit SHA to scan
+        required: true
+        type: string
+      dependency_pr:
+        description: Dependency PR number for a retargeted or scheduled update
+        type: string
+      require_clean:
+        description: Block on fixable HIGH and CRITICAL findings
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      sha:
+        required: true
+        type: string
+      revision:
+        type: string
+      version:
+        type: string
+      artifact_prefix:
+        type: string
+        default: trivy
+      runtime_test:
+        type: boolean
+        default: false
+      keep_images:
+        type: boolean
+        default: false
+      require_clean:
+        type: boolean
+        default: false
+      verify_fixes:
+        type: boolean
+        default: false
+
+defaults:
+  run:
+    shell: bash
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trivy-${{ github.workflow }}-${{ (github.event_name == 'pull_request' || github.workflow == 'Development build') && github.ref || inputs.sha || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.workflow == 'Development build' }}
+
+env:
+  SCAN_SHA: ${{ inputs.sha || github.sha }}
+  IMAGE_REVISION: ${{ inputs.revision || inputs.sha || github.sha }}
+  IMAGE_VERSION: ${{ inputs.version || 'scan' }}
+  ARTIFACT_PREFIX: ${{ inputs.artifact_prefix || 'trivy' }}
+  REQUIRE_CLEAN: ${{ inputs.require_clean && 'true' || 'false' }}
+  TRIVY_IGNOREFILE: /dev/null
+  TRIVY_DB_REPOSITORY: public.ecr.aws/aquasecurity/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2
+
+jobs:
+  repository:
+    name: Scan repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ env.SCAN_SHA }}
+          persist-credentials: false
+      - name: Confirm scan revision and run checks
+        env:
+          PR_NUMBER: ${{ inputs.dependency_pr || github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SCAN_SHA"
+          sh tests/test_exports.sh
+          sh tests/test_notes.sh
+          python3 tests/test_prerelease.py
+          SHARE=/tmp/nfs-share ARCHIVE=/tmp/nfs-archive ALLOWED_IP=127.0.0.1 docker compose --env-file .env.example config --quiet
+          mkdir -p "$RUNNER_TEMP/trivy"
+          jq -n --arg sha "$SCAN_SHA" --arg pr "$PR_NUMBER" --arg head "$PR_HEAD" --arg base "$PR_BASE" \
+            '{sha:$sha, pr:$pr, head:$head, base:$base}' > "$RUNNER_TEMP/trivy/source.json"
+      - name: Scan the repository
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          cache: false
+          cache-dir: ${{ runner.temp }}/trivy-cache
+          hide-progress: true
+          format: json
+          output: ${{ runner.temp }}/trivy/full.json
+      - name: Report vulnerabilities and apply the gate
+        run: bash packaging/ci/trivy-report.sh fs . "$RUNNER_TEMP/trivy" "$REQUIRE_CLEAN"
+      - name: Upload the repository report
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: ${{ env.ARTIFACT_PREFIX }}-repository
+          path: ${{ runner.temp }}/trivy/
+          if-no-files-found: error
+          overwrite: true
+
+  image:
+    name: Scan linux/${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ env.SCAN_SHA }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4.0.0
+      - name: Build and stage the exact OCI manifest locally
+        env:
+          ARCH: ${{ matrix.arch }}
+          RUNTIME_TEST: ${{ inputs.runtime_test && 'true' || 'false' }}
+          VERIFY_FIXES: ${{ inputs.verify_fixes && 'true' || 'false' }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SCAN_SHA"
+          packages=(skopeo)
+          if [ "$RUNTIME_TEST" = true ]; then packages+=(nfs-common); fi
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends "${packages[@]}"
+          mkdir -p "$RUNNER_TEMP/oci" "$RUNNER_TEMP/trivy"
+          archive="$RUNNER_TEMP/oci/image.oci.tar"
+          bash packaging/image/build.sh "$ARCH" "$archive"
+          digest="sha256:$(skopeo inspect --raw "oci-archive:$archive" | sha256sum | cut -d' ' -f1)"
+          printf '%s\n' "$digest" > "$RUNNER_TEMP/oci/digest"
+          mkdir "$RUNNER_TEMP/oci-layout"
+          tar -xf "$archive" -C "$RUNNER_TEMP/oci-layout"
+          jq -e --arg digest "$digest" '[.manifests[].digest] == [$digest]' "$RUNNER_TEMP/oci-layout/index.json"
+          printf '%s\n' "$SCAN_SHA" > "$RUNNER_TEMP/trivy/sha"
+          if [ "$RUNTIME_TEST" = true ] || [ "$VERIFY_FIXES" = true ]; then
+            skopeo copy "oci-archive:$archive" docker-daemon:nfs-server:scan
+          fi
+          if [ "$RUNTIME_TEST" = true ]; then
+            bash packaging/image/smoke.sh nfs-server:scan
+          fi
+      - name: Scan the final image manifest
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          input: ${{ runner.temp }}/oci-layout
+          scanners: vuln
+          cache: false
+          cache-dir: ${{ runner.temp }}/trivy-cache
+          hide-progress: true
+          format: json
+          output: ${{ runner.temp }}/trivy/full.json
+      - name: Report vulnerabilities and apply the gate
+        run: bash packaging/ci/trivy-report.sh image "$RUNNER_TEMP/oci-layout" "$RUNNER_TEMP/trivy" "$REQUIRE_CLEAN"
+      - name: Verify fixed Alpine package versions are available
+        if: inputs.verify_fixes
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: python3 packaging/ci/alpine-fixes.py "$RUNNER_TEMP/trivy" "$ARCH"
+      - name: Upload the image report
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: ${{ env.ARTIFACT_PREFIX }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/trivy/
+          if-no-files-found: error
+          overwrite: true
+      - name: Upload the scanned OCI archive for publication
+        if: inputs.keep_images
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: image-${{ matrix.arch }}
+          path: ${{ runner.temp }}/oci/
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true

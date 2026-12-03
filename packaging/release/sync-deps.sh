@@ -1,35 +1,36 @@
 #!/bin/sh
-# Copyright (C) 2026 yrmuq
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Bring deps forward to main. Dependency commits that are only on deps stay.
-# VERSION follows main, so the next prerelease continues the current release.
 
 set -eu
 
-ROOT="$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)"
-cd "$ROOT"
-
-git fetch origin refs/heads/main
-if ! git fetch origin refs/heads/deps; then
-    git push origin refs/remotes/origin/main:refs/heads/deps
-    exit 0
-fi
-if git merge-base --is-ancestor origin/main origin/deps; then
-    exit 0
-fi
-if git merge-base --is-ancestor origin/deps origin/main; then
-    git push origin refs/remotes/origin/main:refs/heads/deps
-    exit 0
-fi
-
-git checkout --detach origin/deps
-if ! git merge --no-ff origin/main -m "Merge branch 'main' into deps"; then
-    git checkout --theirs VERSION
-    git add VERSION
-    if git diff --name-only --diff-filter=U | grep -q .; then
-        echo "merge of main into deps conflicts outside VERSION" >&2
-        exit 1
+sync() {
+    git fetch origin main deps || return 1
+    if git merge-base --is-ancestor origin/deps origin/main; then
+        git push origin refs/remotes/origin/main:refs/heads/deps
+        return
     fi
-    git commit -m "Merge branch 'main' into deps"
-fi
-git push origin HEAD:refs/heads/deps
+    if git merge-base --is-ancestor origin/main origin/deps; then
+        return
+    fi
+
+    git checkout --detach origin/deps || return 1
+    if ! git merge --no-ff --no-commit origin/main; then
+        if git diff --name-only --diff-filter=U | grep -v -x VERSION | grep -q .; then
+            echo "main and deps conflict outside VERSION" >&2
+            git merge --abort || return 2
+            return 2
+        fi
+    fi
+    git restore --source=origin/main --staged --worktree VERSION || return 2
+    git commit -m "Merge branch 'main' into deps" || return 2
+    git push origin HEAD:refs/heads/deps
+}
+
+# A dependency can merge while the sync job is running.
+result=0
+sync || result=$?
+case "$result" in
+    0) ;;
+    2) exit 2 ;;
+    *) sync ;;
+esac

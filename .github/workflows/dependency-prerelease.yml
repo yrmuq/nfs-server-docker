@@ -1,0 +1,91 @@
+name: Dependency prerelease
+
+on:
+  schedule:
+    - cron: "0 17 * * 5"
+
+defaults:
+  run:
+    shell: bash
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-prerelease
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      version: ${{ steps.plan.outputs.version }}
+      cutoff: ${{ steps.plan.outputs.cutoff }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+      - name: Allocate the cutoff and version
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 packaging/release/prerelease.py
+
+  scan:
+    needs: plan
+    if: needs.plan.outputs.sha != ''
+    uses: ./.github/workflows/trivy.yml
+    with:
+      sha: ${{ needs.plan.outputs.sha }}
+      version: ${{ needs.plan.outputs.version }}
+      runtime_test: true
+      keep_images: true
+      require_clean: true
+
+  image:
+    needs: [plan, scan]
+    uses: ./.github/workflows/publish.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      revision: ${{ needs.plan.outputs.sha }}
+      version: ${{ needs.plan.outputs.version }}
+      channel: prerelease
+
+  release:
+    needs: [plan, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+      - name: Publish the weekly dependency prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          CUTOFF: ${{ needs.plan.outputs.cutoff }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          if ! git rev-parse --verify "refs/tags/v$VERSION" >/dev/null; then
+            git tag "v$VERSION" "$SHA"
+            git push origin "refs/tags/v$VERSION"
+          fi
+          test "$(git rev-list -n 1 "v$VERSION")" = "$SHA"
+          {
+            printf 'Dependency snapshot at %s.\n\nSource: `%s`\n\nImage: `ghcr.io/%s:%s@%s`\n' \
+              "$CUTOFF" "$SHA" "$GITHUB_REPOSITORY" "$VERSION" "$DIGEST"
+          } > notes.md
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false \
+            --title "nfs-server-docker $VERSION" --notes-file notes.md
