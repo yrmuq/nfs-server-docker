@@ -10,6 +10,7 @@ import sys
 import time
 from datetime import date, datetime, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.parse import quote
 
 REPO = os.environ["GITHUB_REPOSITORY"]
@@ -165,6 +166,37 @@ def merge_after_scan(report_root):
         print(result["message"])
 
 
+def without_covered_fixes(open_prs, fixes):
+    for pr in open_prs:
+        if not fixes or pr["user"]["login"] != BOT or pr["mergeable"] is False:
+            continue
+        if not pr["head"]["repo"] or pr["head"]["repo"]["full_name"] != REPO:
+            continue
+        query = f'status=success&head_sha={pr["head"]["sha"]}&per_page=5'
+        runs = api(f"actions/workflows/trivy.yml/runs?{query}")["workflow_runs"]
+        for run in runs:
+            with TemporaryDirectory() as temporary:
+                fetched = subprocess.run(
+                    ["gh", "run", "download", str(run["id"]), "--repo", REPO,
+                     "--pattern", "trivy-*", "--dir", temporary], check=False,
+                )
+                if fetched.returncode:
+                    continue
+                root = Path(temporary)
+                meta = json.loads((root / "trivy-repository/source.json").read_text())
+                if meta["sha"] != pr["merge_commit_sha"] or meta["pr"] != str(pr["number"]):
+                    continue
+                existing = {}
+                for arch in ("amd64", "arm64"):
+                    directory = root / f"trivy-{arch}"
+                    if (directory / "sha").read_text().strip() != meta["sha"]:
+                        raise SystemExit(f'PR #{pr["number"]} has mismatched scan reports.')
+                    existing[arch] = findings(directory / "full.json")
+                fixes = [fix for fix in fixes if (fix["id"], fix["package"]) in existing[fix["arch"]]]
+                break
+    return fixes
+
+
 def prune_waivers(active):
     if not WAIVERS.exists():
         return False
@@ -214,6 +246,7 @@ def schedule(report_root, sha):
             if (arch, fix["id"], fix["package"]) not in covered:
                 verify.append(fix)
 
+    verify = without_covered_fixes(open_prs, verify)
     if verify:
         atoms = sorted({*FIXES.read_text().split(), *(f'{fix["package"]}>={fix["minimum"]}' for fix in verify)})
         FIXES.write_text("\n".join(atoms) + "\n")
@@ -228,7 +261,10 @@ def schedule(report_root, sha):
         if pr["head"]["ref"] == branch:
             return
 
-    git("add", "-u", "--", str(FIXES), *(str(WAIVERS),) if WAIVERS.exists() else ())
+    paths = [str(FIXES)]
+    if WAIVERS.exists():
+        paths.append(str(WAIVERS))
+    git("add", "-u", "--", *paths)
     git("commit", "-m", "Update Alpine security fixes")
     git("push", "origin", f"HEAD:refs/heads/{branch}")
     body = "Verify the released Alpine fixes by scanning the proposed image on each affected platform."

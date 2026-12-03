@@ -35,6 +35,19 @@ jq -r "$findings"' as $rows |
 jq "$findings | map(select(.severity == \"HIGH\" or .severity == \"CRITICAL\"))" \
     "$report/gate.json" > "$report/blocking.json"
 
+if [ "$ignore_file" != /dev/null ]; then
+    jq "$findings"' | map(select((.severity == "HIGH" or .severity == "CRITICAL") and .fixed != ""))'         "$report/full.json" > "$report/full-blocking.json"
+    jq -s '.[0] - .[1]' "$report/full-blocking.json" "$report/blocking.json" > "$report/waived.json"
+    if jq -e 'length > 0' "$report/waived.json" >/dev/null; then
+        printf '### Waivers applied to blocking findings\n\n' >> "$GITHUB_STEP_SUMMARY"
+        yq -o=json '.vulnerabilities // []' "$ignore_file" | jq -r --slurpfile waived "$report/waived.json" '
+            ($waived[0] | map(.advisory) | unique) as $ids |
+            .[] | select(.id as $id | $ids | index($id)) |
+            "- " + .id + " (expires " + (.expired_at | tostring) + "): " + .statement' >> "$GITHUB_STEP_SUMMARY"
+        printf '\n' >> "$GITHUB_STEP_SUMMARY"
+    fi
+fi
+
 if [ "$enforce" = true ] && ! jq -e 'length == 0' "$report/blocking.json" >/dev/null; then
     echo "::error::Trivy found actionable HIGH or CRITICAL vulnerabilities."
     jq -r '.[] | [.advisory, .package, .target, .installed, .fixed] | @tsv' "$report/blocking.json"

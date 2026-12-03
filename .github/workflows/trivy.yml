@@ -79,6 +79,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SCAN_SHA"
           sh tests/test_exports.sh
           sh tests/test_notes.sh
+          python3 tests/test_prerelease.py
           SHARE=/tmp/nfs-share ARCHIVE=/tmp/nfs-archive ALLOWED_IP=127.0.0.1 docker compose --env-file .env.example config --quiet
           mkdir -p "$RUNNER_TEMP/trivy"
           jq -n --arg sha "$SCAN_SHA" --arg pr "$PR_NUMBER" --arg head "$PR_HEAD" --arg base "$PR_BASE" \
@@ -103,6 +104,7 @@ jobs:
           name: ${{ env.ARTIFACT_PREFIX }}-repository
           path: ${{ runner.temp }}/trivy/
           if-no-files-found: error
+          overwrite: true
 
   image:
     name: Scan linux/${{ matrix.arch }}
@@ -173,6 +175,7 @@ jobs:
           name: ${{ env.ARTIFACT_PREFIX }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/trivy/
           if-no-files-found: error
+          overwrite: true
       - name: Upload the scanned OCI archive for publication
         if: inputs.keep_images
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
@@ -182,3 +185,4 @@ jobs:
           compression-level: 0
           retention-days: 7
           if-no-files-found: error
+          overwrite: true
