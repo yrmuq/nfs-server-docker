@@ -17,13 +17,13 @@ fi
 ignore_file=/dev/null
 if [ -f .trivyignore.yaml ]; then ignore_file=.trivyignore.yaml; fi
 # Use Trivy's native waiver handling for gates while leaving the full scan intact.
-trivy "${scan_args[@]}" --skip-db-update --skip-java-db-update \
+trivy "${scan_args[@]}" --cache-dir "$RUNNER_TEMP/trivy-cache" --skip-db-update --skip-java-db-update \
     --format json --ignorefile "$ignore_file" --ignore-unfixed --output "$report/gate.json"
 
 findings='[.Results[]? as $result | $result.Vulnerabilities[]? |
     {target: $result.Target, advisory: .VulnerabilityID, package: .PkgName,
      severity: .Severity, installed: .InstalledVersion, fixed: (.FixedVersion // "")}]'
-jq -e 'type == "object" and .SchemaVersion != null' "$report/full.json" "$report/gate.json" >/dev/null
+jq -es 'length == 2 and all(.[]; type == "object" and .SchemaVersion != null)' "$report/full.json" "$report/gate.json" >/dev/null
 
 jq -r "$findings"' as $rows |
     "### Trivy — " + .ArtifactName, "", "| Severity | Advisory | Package | Target | Installed | Fixed |",

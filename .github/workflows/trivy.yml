@@ -90,6 +90,7 @@ jobs:
           scan-ref: .
           scanners: vuln
           cache: false
+          cache-dir: ${{ runner.temp }}/trivy-cache
           hide-progress: true
           format: json
           output: ${{ runner.temp }}/trivy/full.json
@@ -154,6 +155,7 @@ jobs:
           input: ${{ runner.temp }}/oci-layout
           scanners: vuln
           cache: false
+          cache-dir: ${{ runner.temp }}/trivy-cache
           hide-progress: true
           format: json
           output: ${{ runner.temp }}/trivy/full.json
