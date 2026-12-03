@@ -3,7 +3,8 @@ LABEL org.opencontainers.image.source="https://github.com/yrmuq/nfs-server-docke
 LABEL org.opencontainers.image.licenses="GPL-3.0-or-later"
 
 COPY packaging/alpine-fixes.txt /tmp/alpine-fixes.txt
-RUN apk add --no-cache nfs-utils kmod tzdata \
+RUN apk upgrade --no-cache \
+    && apk add --no-cache nfs-utils kmod tzdata \
     && xargs -r apk add --no-cache --upgrade < /tmp/alpine-fixes.txt \
     && rm /tmp/alpine-fixes.txt \
     && ldd /usr/sbin/rpc.nfsd /usr/sbin/rpc.mountd /usr/sbin/exportfs >/dev/null \
