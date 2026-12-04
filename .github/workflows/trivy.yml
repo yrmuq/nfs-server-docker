@@ -67,7 +67,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.SCAN_SHA }}
           persist-credentials: false
@@ -100,7 +100,7 @@ jobs:
         run: bash packaging/ci/trivy-report.sh fs . "$RUNNER_TEMP/trivy" "$REQUIRE_CLEAN"
       - name: Upload the repository report
         if: always() && !cancelled()
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.ARTIFACT_PREFIX }}-repository
           path: ${{ runner.temp }}/trivy/
@@ -120,11 +120,11 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.SCAN_SHA }}
           persist-credentials: false
-      - uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4.0.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build and stage the exact OCI manifest locally
         env:
           ARCH: ${{ matrix.arch }}
@@ -171,7 +171,7 @@ jobs:
         run: python3 packaging/ci/alpine-fixes.py "$RUNNER_TEMP/trivy" "$ARCH"
       - name: Upload the image report
         if: always() && !cancelled()
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.ARTIFACT_PREFIX }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/trivy/
@@ -179,7 +179,7 @@ jobs:
           overwrite: true
       - name: Upload the scanned OCI archive for publication
         if: inputs.keep_images
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image-${{ matrix.arch }}
           path: ${{ runner.temp }}/oci/
