@@ -2,7 +2,7 @@ services:
   nfs_server:
     container_name: nfs_server
     hostname: nfs_server
-    image: ghcr.io/yrmuq/nfs-server-docker:latest@sha256:2342b469fed3f4156d4d0ee01a7acdc31e48006bb4fece5f128d87dfb55ff79d
+    image: ghcr.io/yrmuq/nfs-server-docker:latest@sha256:c22a2c84a1a70b9790fcb0afe7a388a3e9613b2c34acd85e31aa0da64e6630a8
     volumes:
       - /lib/modules:/lib/modules:ro
       - ${SHARE:?Set SHARE}:/storage
