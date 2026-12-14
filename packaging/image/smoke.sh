@@ -20,8 +20,14 @@ printf '# User-managed exports\n' > "$root/exports"
 
 test "$(docker run --rm -e NFS_DRY_RUN=1 -e NFS_EXPORTS='/storage *(rw,fsid=0)' "$image")" = '/storage *(rw,fsid=0)'
 
+if ! command -v mount.nfs >/dev/null 2>&1; then
+    sudo apt-get update -qq
+    sudo apt-get install -y --no-install-recommends nfs-common
+fi
+
 if ! sudo modprobe nfsd || ! sudo modprobe nfs; then
-    sudo apt-get install -y "linux-modules-extra-$(uname -r)"
+    sudo apt-get update -qq
+    sudo apt-get install -y --no-install-recommends "linux-modules-extra-$(uname -r)"
     sudo modprobe nfsd
     sudo modprobe nfs
 fi

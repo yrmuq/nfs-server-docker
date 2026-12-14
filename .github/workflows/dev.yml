@@ -1,77 +1,32 @@
 name: Development build
+run-name: Development ${{ github.sha }}
 
 on:
   workflow_dispatch:
-    inputs:
-      scan_only:
-        description: Check the exact dev SHA without updating the image or draft
-        type: boolean
-        default: false
   push:
     branches: [dev]
-
-defaults:
-  run:
-    shell: bash
+    paths-ignore:
+      - README.md
+      - VERSION
+      - .github/**
+      - docs/**
+      - assets/**
+      - chit/**
+      - .trivyignore.yaml
+      - renovate.json
 
 permissions:
   contents: read
+  packages: write
 
 jobs:
-  check:
-    if: github.ref == 'refs/heads/dev'
-    uses: ./.github/workflows/trivy.yml
-    with:
-      sha: ${{ github.sha }}
-      version: dev
-      runtime_test: true
-      keep_images: ${{ !inputs.scan_only }}
-      require_clean: ${{ inputs.scan_only || false }}
-
-  image:
-    if: ${{ !inputs.scan_only }}
-    needs: check
-    uses: ./.github/workflows/publish.yml
+  dev:
+    uses: yrmuq/.github/.github/workflows/docker.yml@main
     permissions:
       contents: read
       packages: write
     with:
+      mode: dev
+      source: ${{ github.sha }}
+      revision: main
       version: dev
-      revision: ${{ github.sha }}
-      channel: dev
-
-  draft:
-    needs: image
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-      packages: write
-    concurrency:
-      group: dev-draft
-      cancel-in-progress: false
-    steps:
-      - uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4.0.0
-      - uses: docker/login-action@b45d80f862d83dbcd57f89517bcf500b2ab88fb2 # v4.0.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-      - name: Update the development image and draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DIGEST: ${{ needs.image.outputs.digest }}
-        run: |
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev" --jq .object.sha)" = "$GITHUB_SHA"
-          image="ghcr.io/$GITHUB_REPOSITORY"
-          docker buildx imagetools create --tag "$image:dev" "$image@$DIGEST"
-          body="$(printf 'Development build from dev.\n\nCommit: %s\n\n- `%s:dev`\n- `%s:%s`\n- Digest: `%s`\n' \
-            "$GITHUB_SHA" "$image" "$image" "$GITHUB_SHA" "$DIGEST")"
-          draft="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft and (.tag_name == "dev" or .tag_name == "dev-draft")) | .id' | head -n 1)"
-          if [ -n "$draft" ]; then
-            gh api "repos/$GITHUB_REPOSITORY/releases/$draft" -X PATCH \
-              -f tag_name=dev-draft -f target_commitish="$GITHUB_SHA" -f body="$body" --silent
-          else
-            gh api "repos/$GITHUB_REPOSITORY/releases" -X POST -F draft=true \
-              -f tag_name=dev-draft -f target_commitish="$GITHUB_SHA" -f name='nfs-server-docker dev' -f body="$body" --silent
-          fi

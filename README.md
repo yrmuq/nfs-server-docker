@@ -14,7 +14,7 @@
 
 ---
 
-An NFSv4.2 server in one container. It loads the host `nfs` and `nfsd` modules, then serves the export list from `NFS_EXPORTS`, so the service runs without a separate init container. The image is Alpine with `nfs-utils` and keeps the server on TCP port `2049`.
+An NFSv4.2 server in one container. It loads the host `nfs` and `nfsd` modules, then serves the export list from `NFS_EXPORTS`, so the service runs without a separate init container. The image uses Ubuntu 26.04 with `nfs-kernel-server` and keeps the server on TCP port `2049`.
 
 ---
 
@@ -56,7 +56,7 @@ The example maps client writes to UID and GID `1000`. The root export uses `cros
 
 ### Release Scheme
 
-Stable releases are `X.Y.0`. Versions with `Z > 0` are automatic dependency prereleases. The `latest` image tag follows stable releases. See the [latest stable release](https://github.com/yrmuq/nfs-server-docker/releases/latest) and [all releases](https://github.com/yrmuq/nfs-server-docker/releases).
+Stable releases follow semantic versioning (`vX.Y.Z`). Manual releases promote verified `dev` changes to `main` (`major`, `minor`, or `patch`); scheduled Friday runs publish `patch` releases for eligible dependency or security updates on `main`. The `latest` image tag follows stable releases. See the [latest stable release](https://github.com/yrmuq/nfs-server-docker/releases/latest) and [all releases](https://github.com/yrmuq/nfs-server-docker/releases).
 
 ### Docker / Self-Hosting
 
@@ -108,10 +108,9 @@ sudo mount -a
 
 ## License & Attribution
 
-The files in this repository are under `GPL-3.0-or-later`. See [LICENSE](https://github.com/yrmuq/nfs-server-docker/blob/main/LICENSE). The image installs `nfs-utils` from Alpine; that package is `GPL-2.0-only` and is not vendored here.
+The files in this repository are under `GPL-3.0-or-later`. See [LICENSE](https://github.com/yrmuq/nfs-server-docker/blob/main/LICENSE). The image installs `nfs-kernel-server` and `kmod` from Ubuntu 26.04; those packages are not vendored here.
 
 | Component | Upstream | License | Integration Details |
 | --- | --- | --- | --- |
-| `nfs-utils` | [steved/nfs-utils](https://git.linux-nfs.org/?p=steved/nfs-utils.git) | `GPL-2.0-only` | `rpc.nfsd`, `rpc.mountd`, and `exportfs` installed from Alpine. |
+| `nfs-utils` | [steved/nfs-utils](https://git.linux-nfs.org/?p=steved/nfs-utils.git) | `GPL-2.0-only` | `rpc.nfsd`, `rpc.mountd`, and `exportfs` installed via `nfs-kernel-server`. |
 | `kmod` | [kmod-project/kmod](https://github.com/kmod-project/kmod) | `GPL-2.0-or-later` | `modprobe` in the image. |
-| Alpine | [alpinelinux/docker-alpine](https://github.com/alpinelinux/docker-alpine) | `MIT` | Base image. |
