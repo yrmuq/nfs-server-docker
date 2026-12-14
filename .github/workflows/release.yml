@@ -1,113 +1,36 @@
 name: Release
 
 on:
-  push:
-    branches: [main]
-
-defaults:
-  run:
-    shell: bash
+  workflow_dispatch:
+    inputs:
+      bump:
+        type: choice
+        options: [minor, major, patch]
+        default: minor
+        required: true
+      fixes_only:
+        description: Confirm this manual patch contains only fixes
+        type: boolean
+        default: false
+  schedule:
+    - cron: "0 17 * * 5"
 
 permissions:
-  contents: read
-
-concurrency:
-  group: stable-release
-  cancel-in-progress: false
+  contents: write
+  actions: write
+  pull-requests: read
+  packages: write
 
 jobs:
-  plan:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-      revision: ${{ steps.version.outputs.revision }}
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Plan the stable version
-        id: version
-        run: sh packaging/release/cut.sh
-
-  check:
-    needs: plan
-    if: needs.plan.outputs.version != ''
-    uses: ./.github/workflows/trivy.yml
-    with:
-      sha: ${{ github.sha }}
-      revision: ${{ needs.plan.outputs.revision }}
-      version: ${{ needs.plan.outputs.version }}
-      runtime_test: true
-      keep_images: true
-      require_clean: true
-
-  image:
-    needs: [plan, check]
-    uses: ./.github/workflows/publish.yml
-    permissions:
-      contents: read
-      packages: write
-    with:
-      version: ${{ needs.plan.outputs.version }}
-      revision: ${{ needs.plan.outputs.revision }}
-      channel: stable
-
   release:
-    needs: [plan, image]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    uses: yrmuq/.github/.github/workflows/docker-release.yml@main
     permissions:
+      contents: write
       actions: write
-      contents: write
+      pull-requests: read
       packages: write
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          fetch-depth: 0
-      - uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4.0.0
-      - uses: docker/login-action@b45d80f862d83dbcd57f89517bcf500b2ab88fb2 # v4.0.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-      - name: Publish the stable release and promote the image
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.plan.outputs.version }}
-          REVISION: ${{ needs.plan.outputs.revision }}
-          DIGEST: ${{ needs.image.outputs.digest }}
-        run: |
-          sh packaging/release/cut.sh
-          test "$(git rev-parse HEAD)" = "$REVISION"
-          actual="$(git rev-parse origin/main)"
-          if [ "$actual" != "$REVISION" ]; then
-            test "$actual" = "$GITHUB_SHA"
-            git tag "v$VERSION"
-            git push --atomic origin HEAD:refs/heads/main "refs/tags/v$VERSION"
-          fi
-          test "$(git rev-list -n 1 "v$VERSION")" = "$REVISION"
-          image="ghcr.io/$GITHUB_REPOSITORY"
-          docker buildx imagetools create --tag "$image:$REVISION" "$image@$DIGEST"
-          if ! gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
-              --title "nfs-server-docker $VERSION" --notes-file notes.md
-          fi
-          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "v$VERSION"
-          docker buildx imagetools create --tag "$image:latest" "$image@$DIGEST"
-          test "$(docker buildx imagetools inspect "$image:latest" --format '{{.Manifest.Digest}}')" = "$DIGEST"
-      - name: Sync the version bump to dev and refresh the draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          sh packaging/release/sync-dev.sh
-          gh workflow run dev.yml --repo "$GITHUB_REPOSITORY" --ref dev
-
-  sync:
-    needs: release
-    uses: ./.github/workflows/sync-deps.yml
-    permissions:
-      contents: write
+    with:
+      bump: ${{ github.event_name == 'schedule' && 'patch' || inputs.bump }}
+      fixes_only: ${{ inputs.fixes_only || false }}
+    secrets:
+      RELEASE_PUSH_TOKEN: ${{ secrets.NFS_SERVER_RELEASE_TOKEN }}
