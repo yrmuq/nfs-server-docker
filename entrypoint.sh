@@ -81,7 +81,7 @@ if ! grep -Eq '^[^ ]+ /proc/fs/nfsd nfsd ' /proc/mounts; then
     mount -t nfsd nfsd /proc/fs/nfsd || fail NFS009 "Cannot mount the kernel NFS service on /proc/fs/nfsd."
     nfs_mounted=1
 fi
-/usr/sbin/rpc.nfsd --tcp --no-udp --port 2049 --grace-time 10 --nfs-version 4.2 --no-nfs-version 2 --no-nfs-version 3 ||
+/usr/sbin/rpc.nfsd --tcp --no-udp --port 2049 --grace-time 10 --nfs-version 4.2 --no-nfs-version 3 ||
     fail NFS010 "The kernel NFS server could not start on TCP port 2049."
 nfs_started=1
 /usr/sbin/exportfs -r || fail NFS011 "The NFS server could not apply /etc/exports."
