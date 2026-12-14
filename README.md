@@ -32,7 +32,8 @@ An NFSv4.2 server in one container. It loads the host `nfs` and `nfsd` modules, 
 
 | Input | Action |
 | --- | --- |
-| `TZ` | Selects the container's time zone, such as `UTC`. |
+| `TZ` | Selects the container's time zone; defaults to `UTC`. |
+| `APP_TAG` | Selects an image tag; defaults to `latest`. |
 | `SHARE` | Binds the absolute host path for the root export. |
 | `ARCHIVE` | Binds the absolute host path for the archive export. |
 | `ALLOWED_IP` | Restricts the example exports to the client at this IP address. |
@@ -72,7 +73,7 @@ docker compose pull
 docker compose up -d
 ```
 
-For an update, replace the image digest in your Compose file with the digest of the new stable image, then run the same commands. Keep your `.env` and host directories in place.
+The same commands follow stable releases, including major updates, by default. Set `APP_TAG` in `.env` to pin a published version. Keep your `.env` and host directories in place.
 
 | Container Path | Purpose |
 | --- | --- |
@@ -82,18 +83,17 @@ For an update, replace the image digest in your Compose file with the digest of 
 
 ### Usage
 
-The export paths must exist inside the container. On the client, create the mount points and open `/etc/fstab`:
+The export paths must exist inside the container. On the client, create the mount point and open `/etc/fstab`:
 
 ```bash
-sudo mkdir -p /mnt /mnt/archive
+sudo mkdir -p /mnt
 sudo nano /etc/fstab
 ```
 
-Add these lines. Replace `SERVER` with the address of the machine that runs the container.
+Add this line. Replace `SERVER` with the address of the machine that runs the container.
 
 ```text
 SERVER:/ /mnt nfs4 vers=4.2,_netdev 0 0
-SERVER:/archive /mnt/archive nfs4 vers=4.2,_netdev 0 0
 ```
 
 Apply the table now:
@@ -102,7 +102,7 @@ Apply the table now:
 sudo mount -a
 ```
 
-`_netdev` waits for the network. After a reboot the client reads `/etc/fstab` and mounts both paths again. No further mount command is required while the server is reachable.
+`_netdev` waits for the network. Because the root export enables `crossmnt`, `/mnt/archive` is traversed automatically under `/mnt` (use `SERVER:/archive` instead if mounting only the archive share). After a reboot the client reads `/etc/fstab` and mounts the share again. No further mount command is required while the server is reachable.
 
 ---
 

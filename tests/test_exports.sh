@@ -24,7 +24,25 @@ if [ "$out" != "$expected" ]; then
     exit 1
 fi
 
-if NFS_DRY_RUN=1 NFS_EXPORTS='   ' sh entrypoint.sh >/dev/null; then
+out=$(NFS_DRY_RUN=1 NFS_EXPORTS='/storage/my\040dir\c a(rw)\n/storage/t\test b(rw)' sh entrypoint.sh)
+expected='/storage/my\040dir\c a(rw)
+/storage/t\test b(rw)'
+if [ "$out" != "$expected" ]; then
+    printf 'literal backslashes:\n%s\n' "$out" >&2
+    exit 1
+fi
+
+if NFS_DRY_RUN=1 NFS_EXPORTS='   ' sh entrypoint.sh >/dev/null 2>&1; then
     echo "blank exports should fail" >&2
+    exit 1
+fi
+
+if NFS_DRY_RUN=1 NFS_EXPORTS='# only a comment' sh entrypoint.sh >/dev/null 2>&1; then
+    echo "comment-only exports should fail" >&2
+    exit 1
+fi
+
+if NFS_DRY_RUN=1 sh entrypoint.sh >/dev/null 2>&1; then
+    echo "unset exports should fail" >&2
     exit 1
 fi
