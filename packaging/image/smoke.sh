@@ -4,6 +4,10 @@
 set -euo pipefail
 
 image="${1:?local test image}"
+test "$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.title" }}' "$image")" = 'nfs-server-docker'
+test "$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.description" }}' "$image")" = \
+    'Lightweight NFSv4.2 server using the host Linux kernel.'
+
 root="$(mktemp -d)"
 server=nfs-server-ci
 cleanup() {
