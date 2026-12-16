@@ -7,6 +7,7 @@ LABEL org.opencontainers.image.licenses="GPL-3.0-or-later"
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends nfs-kernel-server kmod tzdata \
+    && rm -f /usr/bin/pebble \
     && rm -rf /var/lib/apt/lists/* \
     && ldd /usr/sbin/rpc.nfsd /usr/sbin/rpc.mountd /usr/sbin/exportfs >/dev/null \
     && install -d -m 0700 /var/lib/nfs/nfsdcld \
