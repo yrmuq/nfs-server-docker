@@ -132,7 +132,9 @@ cleanup() {
 }
 
 trap cleanup EXIT
-trap 'exit 0' TERM INT
+# Finish recording ownership before a pending stop can trigger cleanup.
+stopping=0
+trap 'stopping=1' TERM INT
 rm -f /run/nfs-ready || fail NFS031 "Cannot remove readiness flag."
 if [ "$use_env" = 1 ]; then
     generated_exports=$(mktemp /run/nfs-exports.XXXXXX) ||
@@ -177,11 +179,14 @@ cld_pid=$!
 
 /usr/sbin/exportfs -r || fail NFS011 "The NFS server could not apply /etc/exports."
 exports_applied=1
+[ "$stopping" = 0 ] || exit 0
 idle_server
 /usr/sbin/rpc.nfsd --tcp --no-udp --port 2049 --grace-time 10 --nfs-version 4.2 \
     --no-nfs-version 4.0 --no-nfs-version 4.1 --no-nfs-version 3 ||
     fail NFS010 "The kernel NFS server could not start on TCP port 2049."
 nfs_started=1
+trap 'exit 0' TERM INT
+[ "$stopping" = 0 ] || exit 0
 versions=$(cat /proc/fs/nfsd/versions) || fail NFS020 "Cannot read kernel NFS versions."
 case " $versions " in
     *" +2 "*|*" +3 "*|*" +4.0 "*|*" +4.1 "*) fail NFS020 "Unexpected NFS versions: $versions" ;;
@@ -201,6 +206,6 @@ while :; do
         nfs_started=0
         fail NFS034 "Kernel NFS threads stopped."
     fi
-    sleep 2 &
+    sleep 2 9<&- &
     wait "$!"
 done
