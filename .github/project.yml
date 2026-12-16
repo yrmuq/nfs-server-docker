@@ -5,11 +5,12 @@ ecosystem: docker
 architectures: [x86_64, aarch64]
 formats: [docker]
 versions: [VERSION]
-inputs: [Dockerfile, entrypoint.sh]
+inputs: [Dockerfile, entrypoint.sh, validate-exports.awk]
 commands:
   check: sh tests/test_exports.sh && SHARE=/tmp/nfs-share ARCHIVE=/tmp/nfs-archive ALLOWED_IP=127.0.0.1 docker compose --env-file .env.example config --quiet
   test: bash packaging/image/smoke.sh "$IMAGE"
 docker:
+  refresh_stage: packages
   license: GPL-3.0-or-later
   variants:
     default: Dockerfile

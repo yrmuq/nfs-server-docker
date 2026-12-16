@@ -5,9 +5,21 @@ services:
     image: ghcr.io/yrmuq/nfs-server-docker:${APP_TAG:-latest}
     volumes:
       - /lib/modules:/lib/modules:ro
-      - ${SHARE:?Set SHARE}:/storage
-      - ${ARCHIVE:?Set ARCHIVE}:/storage/archive
+      - type: bind
+        source: "${SHARE:?Set SHARE}"
+        target: /storage
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${ARCHIVE:?Set ARCHIVE}"
+        target: /storage/archive
+        bind:
+          create_host_path: false
+      - nfs-state:/var/lib/nfs/nfsdcld
     environment:
+      ALLOWED_IP: "${ALLOWED_IP:?Set ALLOWED_IP}"
+      SHARE_FS_ID: "${SHARE_FS_ID:-}"
+      ARCHIVE_FS_ID: "${ARCHIVE_FS_ID:-}"
       TZ: ${TZ:-UTC}
       NFS_EXPORTS: |
         /storage ${ALLOWED_IP:?Set ALLOWED_IP}(rw,async,insecure,all_squash,no_subtree_check,crossmnt,anonuid=1000,anongid=1000,fsid=0)
@@ -20,3 +32,6 @@ services:
         max-size: "55m"
         max-file: "1"
     network_mode: host
+
+volumes:
+  nfs-state:
