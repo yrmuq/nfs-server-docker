@@ -17,16 +17,15 @@ on:
 
 permissions:
   contents: read
-  packages: write
+
+concurrency:
+  group: development-${{ github.sha }}
+  queue: max
 
 jobs:
   dev:
-    uses: yrmuq/.github/.github/workflows/docker.yml@main
+    uses: yrmuq/.github/.github/workflows/docker-dev.yml@main
     permissions:
-      contents: read
+      contents: write
+      actions: read
       packages: write
-    with:
-      mode: dev
-      source: ${{ github.sha }}
-      revision: main
-      version: dev

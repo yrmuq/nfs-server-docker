@@ -5,7 +5,8 @@
 - `validate-exports.awk` checks export syntax during dry runs.
 - `docker-compose.yml` and `.env.example` describe the host mounts, NFS exports, and deployment settings.
 - `.github/project.yml` declares the Docker profile, build inputs, test commands, and OCI variant for shared CI.
-- `.github/workflows/` wires thin callers to `yrmuq/.github@main` for dev builds, PR checks, Trivy, releases, branch sync, and recovery.
+- `.github/workflows/` wires thin callers to `yrmuq/.github@main` for numbered development drafts, PR checks, Trivy, releases, branch sync, and recovery.
 - `packaging/image/smoke.sh` checks that Pebble is absent and verifies the OCI title and description, NFSv4.2 read/write access, `/etc/exports` handling, client tracking, competing servers, archive access and shutdown.
 - `tests/test_exports.sh` verifies `NFS_EXPORTS` parsing and validation.
 - `docs/errors.md` documents `NFS001`–`NFS034` runtime error codes.
+- `renovate.json` inherits dependency schedules and update rules from the shared Renovate configuration.

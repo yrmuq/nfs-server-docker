@@ -14,7 +14,7 @@
 
 ---
 
-An NFSv4.2 server in one container. It loads the host `nfs` and `nfsd` modules, then serves the export list from `NFS_EXPORTS`, so the service runs without a separate init container. The image uses Ubuntu 26.04 with `nfs-kernel-server` and keeps the server on TCP port `2049`.
+This Ubuntu container shares existing directories over NFSv4.2 without copying files into the image. It uses `nfs-kernel-server` and the host kernel so one container can serve the shares without a separate init container.
 
 ---
 
@@ -23,7 +23,6 @@ An NFSv4.2 server in one container. It loads the host `nfs` and `nfsd` modules, 
 - NFSv4.2 only. Clients use TCP port `2049`. NFS v2 and v3 stay off, so `rpcbind` is not required.
 - The server container loads the host `nfs` and `nfsd` modules.
 - The export list comes from `NFS_EXPORTS`. A mounted `/etc/exports` is used when that variable is empty.
-- Published images cover `x86_64` and `arm64`.
 
 ---
 
@@ -60,11 +59,15 @@ The example maps client writes to UID and GID `1000`. The root export uses `cros
 
 ### Release Scheme
 
-Stable releases follow semantic versioning (`vX.Y.Z`). Manual releases promote verified `dev` changes to `main` (`major`, `minor`, or `patch`); scheduled Friday runs publish `patch` releases for eligible dependency or security updates on `main`. The `latest` image tag follows stable releases. See the [latest stable release](https://github.com/yrmuq/nfs-server-docker/releases/latest) and [all releases](https://github.com/yrmuq/nfs-server-docker/releases).
+Manual releases promote verified changes from `dev` to `main`. Breaking changes increment the major version, backward-compatible features increment the minor version and fixes alone increment the patch version. On Fridays at 17:00 UTC, an automated patch release can publish verified dependency or security updates on `main`.
+
+Development builds update one unpublished draft. Its version combines the last stable version with a counter, for example `0.5.1-dev.1`. Rebuilding the same change keeps its number. The counter restarts after the next stable release.
+
+See the [latest stable release](https://github.com/yrmuq/nfs-server-docker/releases/latest) and [all releases](https://github.com/yrmuq/nfs-server-docker/releases).
 
 ### Docker / Self-Hosting
 
-Download [`docker-compose.yml`](docker-compose.yml) and [`.env.example`](.env.example) into the same directory. Copy `.env.example` to `.env` and replace the placeholders using the configuration table above.
+The supplied Compose file uses `image: ghcr.io/yrmuq/nfs-server-docker:${APP_TAG:-latest}`. Download [`docker-compose.yml`](docker-compose.yml) and [`.env.example`](.env.example) into the same directory. Copy `.env.example` to `.env` and replace the placeholders using the configuration table above.
 
 ```bash
 cp .env.example .env
@@ -115,7 +118,7 @@ sudo mount -a
 
 ## License & Attribution
 
-The files in this repository are under `GPL-3.0-or-later`. See [LICENSE](https://github.com/yrmuq/nfs-server-docker/blob/main/LICENSE). The image installs `nfs-kernel-server` and `kmod` from Ubuntu 26.04; those packages are not vendored here.
+The files in this repository are under `GPL-3.0-or-later`. See [LICENSE](https://github.com/yrmuq/nfs-server-docker/blob/main/LICENSE). The image installs the following components from Ubuntu packages.
 
 | Component | Upstream | License | Integration Details |
 | --- | --- | --- | --- |
