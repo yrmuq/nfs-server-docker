@@ -59,7 +59,9 @@ The example maps client writes to UID and GID `1000`. The root export uses `cros
 
 ### Release Scheme
 
-Manual releases promote verified changes from `dev` to `main`. Breaking changes increment the major version, backward-compatible features increment the minor version and fixes alone increment the patch version. On Fridays at 17:00 UTC, an automated patch release can publish verified dependency or security updates on `main`.
+Manual releases promote verified changes from `dev` to `main`. Breaking changes increment the major version, backward-compatible features increment the minor version and fixes alone increment the patch version.
+
+On Fridays at 17:00 UTC, the release workflow checks for dependency and security updates on `main` and for Ubuntu package upgrades in the published images. An available package upgrade on either architecture can trigger a patch release even if the server code is unchanged. Both architectures must pass startup and security checks before publication.
 
 Development builds update one unpublished draft. Its version combines the last stable version with a counter, for example `0.5.1-dev.1`. Rebuilding the same change keeps its number. The counter restarts after the next stable release.
 
