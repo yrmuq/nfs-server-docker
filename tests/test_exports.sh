@@ -66,6 +66,32 @@ reject '/storage a(rw)\n/archive b(rw,anonuid=test)' NFS021
 reject '/storage 192.0.2.1 (rw)' NFS021
 reject '/storage a(rw' NFS021
 reject '/storage a(rw,)' NFS021
+reject '/storage a(rw) -badopt' NFS021
+reject '/storage a(reexport=typo)' NFS021
+reject '/storage a(fsid=--------------------------------)' NFS021
+reject '/storage a(fsid=01234567-89ab-cdef-0123-456789abcde)' NFS021
+reject "/storage a(ro) \\" NFS021
+for client in 192.0.2.1/99 192.0.2.256 192.0.2.1/ 192.0.2.0/255.0.255.0 \
+    2001:db8::/129 2001::a::1 '[2001:db8::1]' ::ffff:192.0.2.256; do
+    reject "/storage $client(rw)" NFS021
+done
+
+reject '/storage a(ro)\n\n\n/storage b(bogus)' NFS021
+test "$result" = 'NFS021: Invalid export syntax or option at line 4.'
+reject '/storage a(ro) \
+  b(bogus)' NFS021
+test "$result" = 'NFS021: Invalid export syntax or option at line 2.'
+
+continued='"/storage/data #1" -sync 192.0.2.0/24(ro) \
+  2001:db8::/64(rw) \
+  *.example.org @group # comment'
+out=$(NFS_DRY_RUN=1 NFS_EXPORTS="$continued" sh entrypoint.sh)
+test "$out" = "$continued"
+NFS_DRY_RUN=1 NFS_EXPORTS='/storage\
+  192.0.2.0/255.255.255.0(ro,fsid=01234567-89ab-cdef-0123-456789abcdef)
+/archive ::ffff:192.0.2.1(rw,fsid=0123456789abcdef0123456789abcdef)
+/logs 2001:db8::1/128(reexport=auto-fsidnum)
+/media 192.0.2.1/32(reexport=predefined-fsidnum)' sh entrypoint.sh >/dev/null
 
 for ip in '' '192.0.2.1 ' '192.0.2.1 (rw)' '192.0.2.256' '192.0.2' '1.2.3.04' ':::' '*' '10.0.0.0/8' 'bad
 address'; do

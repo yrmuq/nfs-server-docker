@@ -8,6 +8,11 @@ on:
         options: [cancel, investigate]
         default: cancel
         required: true
+      arch:
+        type: choice
+        description: Native architecture to investigate
+        options: [amd64, arm64]
+        default: amd64
       reservation:
         type: string
         description: Unpublished draft ID to cancel
@@ -29,6 +34,7 @@ jobs:
     uses: yrmuq/.github/.github/workflows/docker-recover.yml@main
     with:
       action: ${{ inputs.action }}
+      arch: ${{ inputs.arch }}
       tag: ${{ inputs.tag || '' }}
       image: ghcr.io/${{ github.repository }}
       reservation: ${{ inputs.reservation || '' }}

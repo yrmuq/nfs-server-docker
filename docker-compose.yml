@@ -20,12 +20,15 @@ services:
       ALLOWED_IP: "${ALLOWED_IP:?Set ALLOWED_IP}"
       SHARE_FS_ID: "${SHARE_FS_ID:-}"
       ARCHIVE_FS_ID: "${ARCHIVE_FS_ID:-}"
+      NFS_CHECK_STORAGE: "1"
+      NFS_DRY_RUN: "${NFS_DRY_RUN:-0}"
       TZ: ${TZ:-UTC}
       NFS_EXPORTS: |
         /storage ${ALLOWED_IP:?Set ALLOWED_IP}(rw,async,insecure,all_squash,no_subtree_check,crossmnt,anonuid=1000,anongid=1000,fsid=0)
         /storage/archive ${ALLOWED_IP:?Set ALLOWED_IP}(rw,async,insecure,all_squash,no_subtree_check,anonuid=1000,anongid=1000,fsid=1)
     privileged: true
     restart: unless-stopped
+    stop_grace_period: 30s
     logging:
       driver: json-file
       options:

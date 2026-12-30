@@ -16,7 +16,7 @@
 | `NFS014` | An export filesystem is unavailable or has the wrong configured ID. |
 | `NFS015` | Failed to isolate `/etc/exports.d` when using `NFS_EXPORTS`. |
 | `NFS016` | Failed to acquire the kernel NFS service lock. |
-| `NFS017` | Host NFS threads are active or their status is unreadable. |
+| `NFS017` | Host NFS threads or listeners are active, or their status is unreadable. |
 | `NFS018` | Cannot prepare the client tracking and RPC directories. |
 | `NFS019` | Cannot mount the RPC pipe filesystem for NFSv4 client tracking. |
 | `NFS020` | The kernel cannot confirm exclusive NFSv4.2 support. |
@@ -33,4 +33,11 @@
 | `NFS031` | Failed to remove the readiness flag. |
 | `NFS032` | Failed to create the readiness flag. |
 | `NFS033` | The NFSv4 client tracking daemon stopped unexpectedly. |
-| `NFS034` | The kernel NFS threads stopped or their status became unreadable. |
+| `NFS034` | The kernel reported that all NFS threads stopped. |
+| `NFS035` | Warning. A mount under `/storage` other than the archive may also be shared through `crossmnt`. |
+| `NFS036` | The kernel NFS thread count remains unreadable after retries. Confirm the host service owner before restarting. |
+| `NFS037` | The shared directories are missing or did not respond within two seconds. |
+| `NFS038` | The kernel NFS configuration no longer matches this container. Do not stop a potentially independent host service. |
+| `NFS039` | The helpers, export table or client tracking database did not become ready in time. |
+| `NFS040` | Invalid dry-run setting. Use 1 for a syntax check or 0 for service mode. |
+| `NFS041` | Warning. An address was supplied in file mode. Only the export files determine which clients can connect. |

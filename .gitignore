@@ -1,3 +1,6 @@
-.env
+*.[eE][nN][vV]
+*.[eE][nN][vV].*
+!.env.example
+!.env.sample
 notes.md
 inspect.txt

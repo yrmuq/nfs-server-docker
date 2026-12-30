@@ -1,0 +1,22 @@
+# Use with docker-compose.yml on a dedicated test host.
+services:
+  nfs_server:
+    image: "${DEV_IMAGE:?Set DEV_IMAGE}"
+    hostname: nfs_server_dev
+    container_name: nfs_server_dev
+    restart: "no"
+    volumes:
+      - type: bind
+        source: "${DEV_SHARE:?Set DEV_SHARE}"
+        target: /storage
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${DEV_ARCHIVE:?Set DEV_ARCHIVE}"
+        target: /storage/archive
+        bind:
+          create_host_path: false
+      - nfs-state-dev:/var/lib/nfs/nfsdcld
+
+volumes:
+  nfs-state-dev:

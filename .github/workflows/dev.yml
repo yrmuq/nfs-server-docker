@@ -3,6 +3,11 @@ run-name: Development ${{ github.sha }}
 
 on:
   workflow_dispatch:
+    inputs:
+      candidate:
+        description: Verify this main merge instead of publishing a draft
+        type: string
+        default: ''
   push:
     branches: [dev]
     paths-ignore:
@@ -23,7 +28,18 @@ concurrency:
   queue: max
 
 jobs:
+  verify-merge:
+    if: github.event_name == 'workflow_dispatch' && inputs.candidate != ''
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      statuses: write
+    uses: yrmuq/.github/.github/workflows/promote.yml@main
+    with:
+      candidate: ${{ inputs.candidate }}
   dev:
+    if: inputs.candidate == ''
     uses: yrmuq/.github/.github/workflows/docker-dev.yml@main
     permissions:
       contents: write
