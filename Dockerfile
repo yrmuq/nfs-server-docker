@@ -4,9 +4,10 @@ LABEL org.opencontainers.image.description="Lightweight NFSv4.2 server using the
 LABEL org.opencontainers.image.source="https://github.com/yrmuq/nfs-server-docker"
 LABEL org.opencontainers.image.licenses="GPL-3.0-or-later"
 
-RUN apt-get update \
+RUN apt-get -o Acquire::Retries=3 --error-on=any update \
     && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends nfs-kernel-server kmod tzdata \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libsqlite3-0)" ge 3.46.1-9ubuntu0.7 \
     && rm -f /usr/bin/pebble \
     && rm -rf /var/lib/apt/lists/* \
     && ldd /usr/sbin/rpc.nfsd /usr/sbin/rpc.mountd /usr/sbin/exportfs >/dev/null \
