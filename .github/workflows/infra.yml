@@ -11,7 +11,7 @@ permissions:
 jobs:
   infra:
     uses: yrmuq/.github/.github/workflows/validate.yml@main
-  check:
+  infrastructure-result:
     needs: infra
     runs-on: ubuntu-26.04
     if: always() && !cancelled()
