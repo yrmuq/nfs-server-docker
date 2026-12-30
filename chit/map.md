@@ -1,6 +1,6 @@
 # Repository Map
 
-- `Dockerfile` packages Ubuntu 26.04 `nfs-kernel-server` and `kmod` used by `entrypoint.sh`.
+- `Dockerfile` packages Ubuntu 26.04 `nfs-kernel-server` and `kmod` used by `entrypoint.sh` and verifies the SQLite package used by client tracking.
 - `entrypoint.sh` prepares exports, loads the host NFS kernel modules, and supervises kernel threads, `rpc.mountd` and `nfsdcld`.
 - `validate-exports.awk` checks export syntax during dry runs.
 - `docker-compose.yml` and `.env.example` describe the host mounts, NFS exports, and deployment settings. Tests supply synthetic settings without reading local configuration.
